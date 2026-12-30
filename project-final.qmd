@@ -1,0 +1,398 @@
+---
+title: "Assessing the Impacts of Unemployment on Safety in Toronto Neighbourhoods"
+subtitle: "How Various Aspects of Social Well-being are Affected by Unemployment Across Relevant Groups"
+author: "Taha Hemmatirad, David Sang Yoon Lee, Hubert Gao, Canaan Kong Kong | TUT0207-B"
+date: today
+format:
+  beamer:
+    theme: Madrid
+    colortheme: default
+    fonttheme: serif
+    aspectratio: 169
+    slide-level: 2
+    toc: false
+    incremental: false
+    pdf-engine: pdflatex
+    keep-tex: false
+editor: visual
+---
+
+```{r setup, include=FALSE}
+library(gridExtra)
+library(tidyverse)
+library(knitr)
+library(rpart)
+library(partykit)
+library(cowplot)
+library(moderndive)
+knitr::opts_chunk$set(
+echo = FALSE,
+include = TRUE,
+warning = FALSE,
+message = FALSE,
+results = "markup",
+fig.width = 6,
+fig.height = 3.5,
+fig.align = "center",
+out.width = "80%"
+)
+```
+
+```{r load-data, echo=FALSE}
+### Read in data
+toronto <- read_csv("toronto_neighbourhoods_STA130.csv")
+```
+
+## Introduction
+
+**Overall Theme:** Evaluating the overall social well-being and safety of neighbourhoods across Toronto based on **unemployment rates** alongside relevant variables.
+
+**Research Goal:** The goal is to uncover possible associations between different aspects of a neighbourhoods social well-being and safety, including assault, shootings, homicides, and robbery, to unemployment rates. Uncovering such relationships may allow explanations of how employment can raise safety and well-being, or that there might not exist a relation there.
+
+**Target Population:** 158 Neighbourhoods in Toronto, 2025
+
+**Audience:** Policy makers, Urban planners, and other community development organizations/sectors for neighbourhoods and similar communities.
+
+## Data Summary
+
+**Key Variables:**
+
+-   Unemployment Rates of each neighbourhood in 2021
+
+For Social Well-being and Safety, the following are used for 2025:
+
+-   Assault Rate
+-   Shooting Rate
+-   Homicide Rate
+-   Robbery Rate
+
+Each rate is calculated per 100,000 residents. For example, a robbery rate of 200 would mean 200 robberies reported for 100,000 residents in 2025.
+
+
+
+## Question #1: \[Taha Hemmatirad - Unemployment, Immigrants, and Assaults\]
+
+Is a neighbourhood's unemployment rate linked to its assault rate, and does this link differ between neighbourhoods with a lower and a higher share of immigrants?
+
+**Relevance to the City of Toronto:** Unemployment, newcomer settlement, and public safety are the most important parts of neighbourhood well-being. This quesyion let us Know whether the link between immigrant percantage and unemployment looks different in higher-assault neighbourhoods can help the city target employment and community-safety .This looks at neighbourhood patterns and associations only and does not suggest that any group causes crime.
+
+**Connection to theme (social well-being):** Unemployment and safety are two measurable factores of how well people who live in a neighbourhood are doing.
+
+## Q1: Variables & Approach
+
+**Variables used:**
+
+-   `unemployment rate`: % of people in the labour force who are unemployed (2021 Census) - *predictor (numerical)*
+-   `assault rate 2025`: rate of reported assaults in 2025 - *outcome (numerical)*
+-   `percentage of immigrants`: % of residents who are immigrants (2021 Census) - *used to create the categorical predictor*
+
+**New variables/groups defined:**
+
+-   `immigrant group`: "Lower immigrant share" if a neighbourhood's immigrant percentage is below the median, "Higher immigrant share" if it is at or above the median (79 neighbourhoods in each group) - *predictor (categorical)*
+
+## Q1: Visualization
+
+```{r q1-plot}
+nbhd <- read_csv("toronto_neighbourhoods_STA130.csv") |>
+  mutate(immigrant_group = if_else(pct_immigrants < median(pct_immigrants),
+                                   "Lower immigrant", "Higher immigrant"),
+         immigrant_group = factor(immigrant_group,
+                                  levels = c("Lower immigrant", "Higher immigrant" )))
+
+plot_box <- nbhd |>
+  ggplot(aes(x = immigrant_group, y = assault_rate_2025, fill = immigrant_group)) +
+  geom_boxplot(colour = "black") +
+  labs(x = "Immigrant group",
+       y = "Assault rate (per 100,000 residents)",
+       title = "Assault Rate by Immigrant Group") +
+  theme_minimal() +
+  theme(plot.title = element_text(size = 10, hjust = 0.5),
+        legend.position = "none")
+
+plot_scatter <- nbhd |>
+  ggplot(aes(x = unemployment_rate, y = assault_rate_2025, colour = immigrant_group)) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(x = "Unemployment rate (%)",
+       y = "Assault rate (per 100,000 residents)",
+       colour = "Line shows:",
+       title = "Assault Rate vs. Unemployment",
+       caption = "Dots are neighbourhoods") +
+  theme_minimal() +
+  theme(plot.title = element_text(size = 10, hjust = 0.5),
+        legend.position = "bottom") +
+  guides(colour = guide_legend(nrow = 2))
+
+grid.arrange(plot_box, plot_scatter, ncol = 2)
+```
+
+## Q1: Summary Table
+
+```{r q1-table}
+#Your summary table here
+nbhd |>
+  group_by(immigrant_group) |>
+  summarise(
+    Count = n(),
+    `Avg Immigrants (%)` = round(mean(pct_immigrants), 1),
+    `Avg Unemployment Rate (%)` = round(mean(unemployment_rate), 1),
+    `Avg Assault Rate` = round(mean(assault_rate_2025), 0),
+    `Median Assault Rate` = round(median(assault_rate_2025), 0)
+  ) |>
+  rename(`Immigrant Group` = immigrant_group) |>
+  kable(caption = "Assault and Unemployment Rates by Immigrant Group")
+```
+
+## Insights and limitations for Q1
+
+**Insights** - Neighbourhoods with higher unemployment tend to have somewhat higher assault rates, but the link is weak. - The lines for the two groups are similar, so we cannot say the link truly differs by immigrant share. - Higher-immigrant neighbourhoods have higher unemployment (15.6% vs. 12.3%) but similar assault rates (average 695 vs. 796).
+
+**Limitations** - Association, not causation: we cannot say one variable causes another. - Different years: unemployment and immigrant share are from 2021, assault rates from 2025. - Neighbourhood-level data: results do not describe individual residents, and only 158 neighbourhoods are available.
+
+**Future Directions:** - Use immigrant share as a numerical variable, add factors such as income and education, and use data from closer years.
+
+## Question #2: Shooting Rates by Unemployment rate and Education Level - *David Sang Yoon Lee*
+
+How does the relationship between unemployment rate and shooting rate differ between Toronto neighbourhoods with a lower share of residents holding a degree above a bachelor's and those with a higher share?
+
+This research question is relevant to social wellbeing in Toronto because both unemployment and gun violence reflect how safe, stable, and supported residents are in their neighbourhoods. Through this question, the city and community organizations can better understand whether economic hardship is linked to violence in the same way across different education levels.
+
+## Q2: Variables & Approach
+
+**Variables used:**
+
+-   Unemployment Rate: the percentage of labour force members in each Toronto neighbourhood who are unemployed (explanatory variable)
+-   Shooting Rate: the number of shootings per 100,000 residents in each neighbourhood in 2025 (outcome variable)
+
+**New variables/groups defined:**
+
+-   Neighbourhoods were divided into two groups where those at or above the median share (Higher Education) and those below it (Lower Education)
+
+## Q2: Visualization
+
+```{r q2-plot}
+toronto <- toronto |>
+  filter(shooting_rate_2025 > 0)|>
+  mutate(
+    pct_above_bach = pct_other_abovebach_25_64 + pct_deg_medicine_25_64 +
+      pct_masters_25_64 + pct_doctorate_25_64,
+    education = if_else(
+      pct_above_bach >= median(pct_above_bach),
+      "Higher Education",
+      "Lower Education")
+    )
+
+
+boxplot <- toronto |>
+  ggplot(aes(x = education, y = shooting_rate_2025)) +
+  geom_boxplot(colour = "black", fill = "gray") +
+  labs(x = "Education Level" , y = "Shooting Rate(per 100,000)",
+  title = "Shooting Rate by Education Level") +
+  theme_minimal() +
+  theme(plot.title = element_text(size = 10, hjust = 0.5))
+
+scatter <- toronto |>
+  ggplot(aes(x = unemployment_rate, y = shooting_rate_2025, colour = education)) +
+  geom_point(alpha = 0.7) +
+  labs(x = "Unemployment Rate (%)" , y = "Shooting Rate (per 100,000)" , 
+  colour = "Education Level" ,  title = "Unemployment Rate vs. Shooting Rate") +
+  theme_minimal() +
+  theme(plot.title = element_text(size = 10, hjust = 0.5),
+        legend.position = "bottom")
+
+grid.arrange(boxplot, scatter, ncol = 2)
+
+```
+
+## Q2: Summary Table
+
+```{r q2-table}
+toronto |>
+  group_by('Education' = education) |>
+  summarise(
+    Count = n(),
+    `Avg Unemployment Rate (%)` = round(mean(unemployment_rate), 1),
+    `Avg Shooting Rate (per 100,000)` = round(mean(shooting_rate_2025), 1),
+    `Median Shooting Rate (per 100,000)` = round(median(shooting_rate_2025), 1),
+  ) |>
+  kable(caption = "Unemployment and Shooting Rates by Education Group")
+
+```
+
+## Q2: Insights and Limitations
+
+-   Across all neighbourhoods, the correlation between unemployment and shooting rate a weak to moderate positive relationship.
+-   Neighbourhoods with a lower share of education had an higher average shooting rate of 15.0 per 100,000 and unemployment rate of 16.0, compared with 8.9, and 12.7 respectively for the other group.
+-   Some lower-education neighbourhoods have very low shooting rates (as low as 3.6 per 100,000), while some higher-education neighbourhoods have rates as high as 25.1 which depicts that education level is not a strict dividing line
+
+**Limitations**
+
+-   54 of the 158 neighbourhoods had no recorded shooting rate and were removed, meaning that the results describe only 104 neighbourhoods and may not represent all of Toronto.
+-   Use several years of data and find out why some neighbourhoods have no recorded shooting rate, so the results are less affected by missing values.
+
+------------------------------------------------------------------------
+
+## Question #3: Homicide Rates Based on Unemployment Rates and Age Demographics - *Hubert Gao*
+
+What is the association between unemployment rates and homicide rates in neighbourhoods in Toronto? How does the strength of this association compare to age demographics?
+
+-   This question is relevant to the well-being and safety of Toronto neighbourhoods as homicide is a serious aspect of each. It might prove useful to uncover an association between homicide rates and unemployment.
+-   It might also prove to be too weak to be considered in comparison to other predictors, such as demographics, including age.
+
+## Q3: Variables & Approach
+
+**Variables used:**
+
+-   `Unemployment Rate`
+-   `Median Age` - in years
+-   `Homicide Rate` - Rate of reported homicides per neighbourhood (2025)
+-   All variables are per neighbourhood.
+
+**New variables/groups defined:**
+
+-   `Adult %` - Subtracted the percentages of residents aged 0-14 and 65+ as they are far less relevant for this.
+-   `Risk Tier` - Neighbourhoods with homicide rates \< 5 are placed in the low tier. Otherwise, it is placed in the high tier. (5 is roughly the homicide rate in all populations combined in the dataset)
+
+## Q3: Visualization
+
+```{r q3-plot}
+#Your plot code here 
+toronto3 <- toronto |> filter(!is.na(homicide_rate_2025)) |> mutate(pct_adult = 100 - pct_children - pct_seniors)
+toronto3 <- toronto3 |>
+  mutate(risk_tier = case_when(
+    homicide_rate_2025 <= 5.0 ~ "Low", homicide_rate_2025 > 5.0 ~ "High"))
+pointplot3 <- ggplot(toronto3, aes(x = unemployment_rate, y = homicide_rate_2025)) +
+  geom_point(alpha = 0.5, color = "black") +
+  geom_smooth(aes(color = "Trend"),method = "lm", se = FALSE) +
+  labs(
+    title = "Unemployment Rate vs. Homicide Rate",
+    x = "Unemployment Rate (%)",
+    y = "Homicide Rate (per 100,000)"
+  ) + geom_hline(aes(yintercept = 5, color = "Risk Tier Threshold"), linetype = "dashed", linewidth = 1) + scale_color_manual(
+    name = NULL,
+    values = c(
+      "Trend Line" = "blue",
+      "Risk Tier Threshold" = "red"
+    )
+  ) +   theme(legend.position = "bottom", legend.margin = margin(t = -5, b = 0, unit = "pt"))
+boxplot3 <- ggplot(toronto3, aes(x=risk_tier, y = unemployment_rate)) + geom_boxplot(colour = "black", fill = "gray") +
+  labs(x = "Risk Tier" , y = "Unempolyment Rate (%)",
+  title = "Unemployment rates by Risk Tier") +
+  theme_minimal() +
+  theme(plot.title = element_text(size = 10, hjust = 0.5))
+grid.arrange(pointplot3, boxplot3, ncol=2)
+
+
+
+```
+
+## Q3: Summary Table and Insights
+
+```{r q3-table}
+#Your summary table here
+toronto3 |>
+  group_by("Risk Tier" = risk_tier) |>
+  summarise(
+    Count = n(),
+    `Avg Unemployment Rate (%)` = round(mean(unemployment_rate), 1),
+    `Median Age` = round(mean(median_age), 1),
+    `Adult %` = round(median(pct_adult), 1),
+  ) |>
+  kable(caption = "Summary of Chosen Predictors per Homicide Risk Tier")
+
+```
+**Insights**
+
+-   The average unemployment rates between neighbourhoods of both risk tiers is equal (NOT adjusted for individual neighbourhood populations). 
+-   The scatter plot shows a weak negative relation between unemployment rate and homicide rate.
+-   Both of these insights indicate that there is nearly no correlation between unemployment rate and homicide rate.
+
+## Q3: Insights (cont'd) and Limitations
+
+-   The box plots show that the high and low risk tiers have fairly similar distributions of unemployment rate. The high risk tier plot has higher spread, with the centers and shapes (normal) being roughly equal.
+-   The median and average age are nearly identical between the two risk tiers. This would indicate that age also has a weak relation with homicide rate.
+
+**Limitations**
+
+-   Many of the neighbourhoods in the dataset did not report an entry for homicide rate. This shrunk the size of the dataset significantly (37 of the 158 original).
+-   Alongside the small data set, the remaining entries might be irregular compared to the rest of the neigherbourhoods with no entries. The analyzed data may not be representative of the population of neighbourhoods.
+-   Most neighboorhoods have a population significantly lower than 100,000. A single homicide can increase the rate to over 5 if the population is under 20,000. This data is therefore extremely volatile year-to-year.
+
+## Question #4: Robbery Rate vs. unemployment rate - *Canaan*
+
+How does the fluctuation of unemplyment rate within a neighborhood influence social well being, using robbery rate as the explanatory variable.
+
+## Q4: Variables & Approach
+
+**Variables used:**
+
+-   `Unemployment Rate` (explanatory variable): percentage of the neighbourhood's labour force that is unemployed (numerical).
+-   `Robbery Rate` (outcome variable): robberies per 100,000 residents in 2025 (numerical), used as the key indicator of social well-being and public safety.
+
+**New variables/groups defined:**
+
+-   `Population Group`: number of residents in the neighbourhood (numerical), used to create the population categories. Separated into large (greater than median) and small (less than median).
+
+## Q4: Visualization
+
+```{r q4-plot}
+toronto <- toronto |>
+  mutate(population_group = case_when(
+    population < median(population) ~ "Small",
+    population >= median(population) ~ "Large"))
+
+toronto |>
+  ggplot(aes(x = unemployment_rate, y = robbery_rate_2025,
+             color = population_group)) +
+  geom_point() +
+  labs(x = "Unemployment rate (%)",
+       y = "Robbery rate(per 100,000)",
+       color = "Population group",
+       title = "Robbery rate vs. unemployment rate, by Neighbourhood Size")+
+  geom_smooth(method = "lm", se = FALSE)
+```
+
+## Q4: Summary Table
+
+```{r q4-table}
+toronto |>
+  group_by("Population Group" = population_group) |>
+  summarise(
+    Neighbourhoods = n(),
+    `Avg Unemployment Rate (%)` = round(mean(unemployment_rate, na.rm = TRUE), 1),
+    `Avg Robbery Rate` = round(mean(robbery_rate_2025, na.rm = TRUE), 1),
+    `Median Robbery Rate` = round(median(robbery_rate_2025, na.rm = TRUE), 1),
+    `SD Robbery Rate` = round(sd(robbery_rate_2025, na.rm = TRUE), 1)
+  ) |>
+  kable(caption = "Robbery and unemployment rates by neighbourhood size")
+```
+
+**Insights**
+
+-   The linear trends for both large and small populations are fairly similar.
+-   The average unemployment %, average robbery rate, and median robbery rate are slightly higher in large population neighbourhoods.
+-   There seems to be a weak positive relation between robbery rate and unemployment rate.
+
+------------------------------------------------------------------------
+## Overall Key Findings
+**Key Findings: **
+
+-   Across all parts, unemployment shows mostly weak relations with assaults, shootings, robberies, and homicides.
+-   Secondary factors like immigrant share, age, and neighbourhood population size do not significantly change the relationship between unemployment and crime.
+-   Education is a significantly stronger predictor for its respective well-being measure (shooting rate) compared to any other factor.
+
+**Overall Limitation Note**
+
+The unemployment rates are 4 years behind the other rates, which is significant a mismatch in time for this analysis. 2021 was at the height of COVID-19, which would have likely affected the well-being rates. This especially propagates uncertainty for volatile rates, where small differences in amounts have major impact on rates.
+
+## Overall Conclusion
+
+**Future Directions:**
+
+-   Use data from the same year / time frame to more accruately analyze relations between variables.
+-   Improve the data availability for individual social well-being metrics.
+-   Other structural/social/environmental factors are worth looking into.
+
+**Connection to Theme:**
+
+Unemployment alone is insufficient to predict community safety with. Unemployment has, at best, minor correlation to different measures of well-being. Secondary socioeconomic variables (age, education, immigration, populations) within neighbourhoods also have little influence in uncovering any relation between unemployment and social well-being. Building a safer Toronto requires looking beyond the issue of unemployment rates, potentially with a focus on the different socioeconmic variables themselves.
